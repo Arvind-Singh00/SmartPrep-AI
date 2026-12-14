@@ -2,10 +2,10 @@ import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../store'
 
 export default function ProtectedRoute({ children }) {
-  const { isAuthenticated, isAuthLoading } = useAuth()
+  const { isAuthenticated, isLoading } = useAuth()
   const location = useLocation()
 
-  if (isAuthLoading) {
+  if (isLoading && !isAuthenticated) {
     return (
       <div className="flex items-center justify-center min-h-screen bg-neutral-50">
         <div className="flex flex-col items-center gap-4">
