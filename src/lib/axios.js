@@ -6,9 +6,9 @@ const API_ORIGIN = trimTrailingSlash(import.meta.env.VITE_API_ORIGIN);
 const API_BASE_URL = trimTrailingSlash(import.meta.env.VITE_API_BASE_URL);
 
 const resolveApiBaseUrl = () => {
-  if (API_ORIGIN) return `${API_ORIGIN}/api`;
-  if (API_BASE_URL) {
-    return API_BASE_URL.endsWith("/api") ? API_BASE_URL : `${API_BASE_URL}/api`;
+  const base = API_ORIGIN || API_BASE_URL;
+  if (base) {
+    return base.endsWith("/api") ? base : `${base}/api`;
   }
 
   if (import.meta.env.PROD) {
@@ -56,7 +56,12 @@ const processQueue = (error, token = null) => {
 
 // Response interceptor — auto-refresh on 401
 axiosClient.interceptors.response.use(
-  (response) => response,
+  (response) => {
+    if (typeof response.data === "string" && /^\s*</.test(response.data)) {
+      throw new Error("API_RETURNED_HTML");
+    }
+    return response;
+  },
   async (error) => {
     const originalRequest = error.config;
 
@@ -65,8 +70,10 @@ axiosClient.interceptors.response.use(
       error.response?.status === 401 &&
       !originalRequest._retry &&
       !originalRequest.url?.includes("/auth/refresh") &&
-      !originalRequest.url?.includes("/auth/login")
+      !originalRequest.url?.includes("/auth/login") &&
+      !originalRequest.url?.includes("/auth/register")
     ) {
+      originalRequest._retry = true;
       if (isRefreshing) {
         // Queue this request until refresh completes
         return new Promise((resolve, reject) => {
@@ -79,17 +86,13 @@ axiosClient.interceptors.response.use(
           .catch((err) => Promise.reject(err));
       }
 
-      originalRequest._retry = true;
       isRefreshing = true;
 
       try {
         // Call refresh — uses the httpOnly refreshToken cookie automatically
-        const res = await axios.post(
-          `${BASE_URL}/auth/refresh`,
-          {},
-          { withCredentials: true },
-        );
+        const res = await axiosClient.post("/auth/refresh", {}, { timeout: 15000 });
         const { accessToken } = res.data?.data || res.data;
+        if (!accessToken) throw new Error("Missing refresh token response");
 
         // Persist the new access token
         if (localStorage.getItem("study_buddy_token")) {
@@ -98,17 +101,18 @@ axiosClient.interceptors.response.use(
           sessionStorage.setItem("study_buddy_token", accessToken);
         }
 
-        axiosClient.defaults.headers.common.Authorization = `Bearer ${accessToken}`;
         originalRequest.headers.Authorization = `Bearer ${accessToken}`;
 
         processQueue(null, accessToken);
         return axiosClient(originalRequest);
       } catch (refreshError) {
         processQueue(refreshError, null);
-        localStorage.removeItem("study_buddy_token");
-        sessionStorage.removeItem("study_buddy_token");
-        if (!window.location.pathname.includes("/login")) {
-          window.location.href = "/login";
+        if ([401, 403].includes(refreshError.response?.status)) {
+          localStorage.removeItem("study_buddy_token");
+          sessionStorage.removeItem("study_buddy_token");
+          if (!window.location.pathname.includes("/login")) {
+            window.location.href = "/login";
+          }
         }
         return Promise.reject(refreshError);
       } finally {
