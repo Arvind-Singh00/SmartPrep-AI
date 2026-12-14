@@ -1,4 +1,6 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import axiosClient from '../lib/axios'
+import { isMockModeEnabled } from '../services/_adapter'
 import { Link, useNavigate } from 'react-router-dom'
 import { motion } from 'framer-motion'
 import { useAuth } from '../store'
@@ -11,6 +13,24 @@ export default function Login() {
   const [rememberMe, setRememberMe] = useState(false)
   const navigate = useNavigate()
   const { login, isLoading, error } = useAuth()
+  const [slow, setSlow] = useState(false)
+
+  useEffect(() => {
+    // Wake the free Render service while the user fills in the form.
+    if (import.meta.env.PROD && !isMockModeEnabled()) {
+      fetch(axiosClient.getUri({ url: '/health' }), { credentials: 'omit' })
+        .catch(() => {}) // Only the sign-in request should report errors.
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!isLoading) {
+      setSlow(false)
+      return
+    }
+    const timer = setTimeout(() => setSlow(true), 5000)
+    return () => clearTimeout(timer)
+  }, [isLoading])
 
   const handleSubmit = async (e) => {
     e.preventDefault()
@@ -84,6 +104,11 @@ export default function Login() {
         >
           Sign in
         </Button>
+        {isLoading && slow && (
+          <p role="status" className="text-sm text-neutral-600">
+            Waiting for the server. It can take up to a minute to wake up.
+          </p>
+        )}
       </form>
 
       <div className="mt-8 text-center text-sm text-neutral-500">
