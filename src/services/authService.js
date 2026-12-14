@@ -12,7 +12,7 @@ const authService = {
       () => {
         if (email === TEST_EMAIL && password === TEST_PASSWORD) {
           const user = mockUsers.find((u) => u.email === email)
-          return { user, token: 'mock-jwt-token-xyz-123' }
+          return { user, accessToken: 'mock-jwt-token-xyz-123' }
         }
         throw new Error('INVALID_CREDENTIALS')
       },
@@ -44,7 +44,7 @@ const authService = {
           stats: { notesCount: 0, quizzesTaken: 0, avgQuizScore: 0, flashcardsMastered: 0, studyStreakDays: 0, totalStudyMinutes: 0, lastActiveAt: new Date().toISOString() },
         }
         mockUsers.push(newUser)
-        return { user: newUser, token: 'mock-jwt-token-new-user-456' }
+        return { user: newUser, accessToken: 'mock-jwt-token-new-user-456' }
       },
       '/auth/register',
       { name, email, password },
